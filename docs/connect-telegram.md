@@ -24,7 +24,7 @@ Paste your bot token when prompted. Done.
 
 ```bash
 openclaw channels list                      # View active channels
-openclaw channels status --channel telegram  # Check connectivity
+openclaw channels status --probe            # Check connectivity
 openclaw channels remove --channel telegram  # Remove integration
 ```
 
@@ -36,7 +36,7 @@ In `~/.openclaw/openclaw.json`:
   "channels": {
     "telegram": {
       "enabled": true,
-      "token": "YOUR_TELEGRAM_BOT_TOKEN",
+      "botToken": "YOUR_TELEGRAM_BOT_TOKEN",
       "dmPolicy": "allowlist",
       "allowFrom": ["your-telegram-user-id"]
     }
@@ -50,7 +50,13 @@ In `~/.openclaw/openclaw.json`:
 
 ## Method 2: Custom Bot Script
 
-If you want more control, write your own bot.
+If you want more control, you can write your own bot that talks to OpenClaw's OpenAI-compatible API. It is off by default; turn it on in `~/.openclaw/openclaw.json` and restart the gateway:
+
+```json
+{ "gateway": { "http": { "endpoints": { "chatCompletions": { "enabled": true } } } } }
+```
+
+**The gateway token gives full control over your agent.** Keep it out of your code repository, and only let your own account talk to the bot, as the examples below do.
 
 ### Python Version
 
@@ -69,6 +75,7 @@ import requests
 OPENCLAW_URL = "http://localhost:18789"
 OPENCLAW_TOKEN = "your-token-from-openclaw-config"
 TELEGRAM_TOKEN = "your-telegram-token"
+ALLOWED_USERS = [123456789]  # your own Telegram user ID
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -82,10 +89,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     
     try:
         response = requests.post(
-            f"{OPENCLAW_URL}/api/chat",
+            f"{OPENCLAW_URL}/v1/chat/completions",
             json={
                 "messages": [{"role": "user", "content": user_message}],
-                "model": "lmstudio/qwen-3.6-27b"
+                "model": "openclaw/default",
+                "user": f"telegram-{update.message.chat_id}"
             },
             headers={
                 "Authorization": f"Bearer {OPENCLAW_TOKEN}",
@@ -105,8 +113,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 def main() -> None:
     application = Application.builder().token(TELEGRAM_TOKEN).build()
-    application.add_handler(CommandHandler("start", start))
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    application.add_handler(CommandHandler("start", start, filters.User(ALLOWED_USERS)))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND & filters.User(ALLOWED_USERS), handle_message))
     print("Bot running")
     application.run_polling()
 
@@ -134,8 +142,13 @@ const axios = require('axios');
 const OPENCLAW_URL = "http://localhost:18789";
 const OPENCLAW_TOKEN = "your-token-from-openclaw-config";
 const TELEGRAM_TOKEN = "your-telegram-token";
+const ALLOWED_USERS = [123456789]; // your own Telegram user ID
 
 const bot = new Telegraf(TELEGRAM_TOKEN);
+
+bot.use((ctx, next) => {
+    if (ALLOWED_USERS.includes(ctx.from?.id)) return next();
+});
 
 bot.start((ctx) => {
     ctx.reply("Local AI agent ready.");
@@ -148,10 +161,11 @@ bot.on('text', async (ctx) => {
         await ctx.sendChatAction('typing');
         
         const response = await axios.post(
-            `${OPENCLAW_URL}/api/chat`,
+            `${OPENCLAW_URL}/v1/chat/completions`,
             {
                 messages: [{ role: 'user', content: userMessage }],
-                model: 'lmstudio/qwen-3.6-27b'
+                model: 'openclaw/default',
+                user: `telegram-${ctx.chat.id}`
             },
             {
                 headers: {

@@ -26,7 +26,7 @@ Paste your bot token when prompted. That's it.
 
 ```bash
 openclaw channels list                    # View active channels
-openclaw channels status --channel discord # Check connectivity
+openclaw channels status --probe          # Check connectivity
 openclaw channels remove --channel discord # Remove integration
 ```
 
@@ -52,7 +52,13 @@ In `~/.openclaw/openclaw.json`:
 
 ## Method 2: Custom Bot Script
 
-If you want more control, you can write your own bot that talks to OpenClaw's API.
+If you want more control, you can write your own bot that talks to OpenClaw's OpenAI-compatible API. It is off by default; turn it on in `~/.openclaw/openclaw.json` and restart the gateway:
+
+```json
+{ "gateway": { "http": { "endpoints": { "chatCompletions": { "enabled": true } } } } }
+```
+
+**The gateway token gives full control over your agent.** Keep it out of your code repository, and only let your own account talk to the bot, as the examples below do.
 
 ### Python Version
 
@@ -70,6 +76,7 @@ import requests
 OPENCLAW_URL = "http://localhost:18789"
 OPENCLAW_TOKEN = "your-token-from-openclaw-config"
 DISCORD_TOKEN = "your-discord-token"
+ALLOWED_USERS = {123456789012345678}  # your own Discord user ID
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -81,7 +88,7 @@ async def on_ready():
 
 @bot.event
 async def on_message(message):
-    if message.author == bot.user or message.author.bot:
+    if message.author.id not in ALLOWED_USERS:
         return
     
     if not (bot.user.mentioned_in(message) or isinstance(message.channel, discord.DMChannel)):
@@ -95,10 +102,11 @@ async def on_message(message):
     try:
         async with message.channel.typing():
             response = requests.post(
-                f"{OPENCLAW_URL}/api/chat",
+                f"{OPENCLAW_URL}/v1/chat/completions",
                 json={
                     "messages": [{"role": "user", "content": user_message}],
-                    "model": "lmstudio/qwen-3.6-27b"
+                    "model": "openclaw/default",
+                    "user": f"discord-{message.channel.id}"
                 },
                 headers={
                     "Authorization": f"Bearer {OPENCLAW_TOKEN}",
@@ -141,12 +149,13 @@ npm install discord.js axios
 Create `discord_bot.js`:
 
 ```javascript
-const { Client, GatewayIntentBits } = require('discord.js');
+const { Client, GatewayIntentBits, Partials } = require('discord.js');
 const axios = require('axios');
 
 const OPENCLAW_URL = "http://localhost:18789";
 const OPENCLAW_TOKEN = "your-token-from-openclaw-config";
 const DISCORD_TOKEN = "your-discord-token";
+const ALLOWED_USERS = ["123456789012345678"]; // your own Discord user ID
 
 const client = new Client({ 
     intents: [
@@ -154,15 +163,16 @@ const client = new Client({
         GatewayIntentBits.GuildMessages, 
         GatewayIntentBits.MessageContent, 
         GatewayIntentBits.DirectMessages
-    ] 
+    ],
+    partials: [Partials.Channel] // needed for direct messages
 });
 
-client.on('ready', () => {
+client.once('clientReady', () => {
     console.log(`✓ Bot logged in as ${client.user.tag}`);
 });
 
 client.on('messageCreate', async (message) => {
-    if (message.author.bot) return;
+    if (!ALLOWED_USERS.includes(message.author.id)) return;
     if (!message.mentions.has(client.user.id) && !message.channel.isDMBased()) return;
     
     const userMessage = message.content.replace(`<@${client.user.id}>`, '').trim();
@@ -172,10 +182,11 @@ client.on('messageCreate', async (message) => {
         await message.channel.sendTyping();
         
         const response = await axios.post(
-            `${OPENCLAW_URL}/api/chat`,
+            `${OPENCLAW_URL}/v1/chat/completions`,
             {
                 messages: [{ role: 'user', content: userMessage }],
-                model: 'lmstudio/qwen-3.6-27b'
+                model: 'openclaw/default',
+                user: `discord-${message.channel.id}`
             },
             {
                 headers: {

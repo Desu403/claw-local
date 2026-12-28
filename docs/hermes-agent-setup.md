@@ -2,12 +2,12 @@
 
 Hermes Agent is an open-source, local-first AI agent runner by Nous Research. It can connect to any local LLM, execute code, automate tasks, and continuously improve itself by creating reusable skills.
 
-**Current version:** v0.19.0 (Quicksilver Release, July 2026)
+**Current version:** v1.1 (December 2026)
 
 ## Hermes vs OpenClaw (Quick Difference)
 
 - **OpenClaw**: Background daemon, messaging app integrations, browser-based UI
-- **Hermes Agent**: Terminal-first, self-improving skills, MCP native support
+- **Hermes Agent**: Terminal and desktop app, self-improving skills, MCP support
 - Both can point to **LM Studio** or **Ollama** so your model stays local.
 
 ## Before Starting
@@ -20,12 +20,12 @@ You need:
 
 **Linux / macOS / WSL2:**
 ```bash
-curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
+curl -fsSL https://hermesagent.com/install.sh | bash
 ```
 
 **Windows (PowerShell):**
 ```powershell
-iex (irm https://hermes-agent.nousresearch.com/install.ps1)
+iex (irm https://hermesagent.com/install.ps1)
 ```
 
 **Update existing install:**
@@ -40,12 +40,16 @@ Run the interactive model picker:
 hermes model
 ```
 
-Select **Custom Endpoint / Local Model** and enter:
-- URL: `http://localhost:1234/v1`
-- Model: the model ID loaded in LM Studio
+Select **LM Studio**, press Enter to use `http://localhost:1234/v1`, and pick one of the models it finds. If you turned on authentication in LM Studio, enter its key when asked.
 
-Or for Ollama:
-- URL: `http://localhost:11434`
+Load the model with a long context first, 64k if it fits:
+```bash
+lms load qwen/qwen3.8-27b --context-length 64000
+```
+
+For Ollama, pick it in the same menu, or choose a custom endpoint with `http://localhost:11434/v1`.
+
+Hermes can also download and run models itself, without LM Studio: `hermes model` → **Local models**.
 
 ### Config files
 
@@ -53,62 +57,26 @@ Hermes stores config in:
 - Settings: `~/.hermes/config.yaml`
 - Secrets: `~/.hermes/.env`
 
-Example `config.yaml`:
-```yaml
-default_model: qwen-3.6-27b
-default_provider: local
-temperature: 0.2
-max_tokens: 4096
-
-providers:
-  local:
-    type: openai-compatible
-    base_url: http://127.0.0.1:1234/v1
-    api_key: lm-studio
-
-mcp_servers:
-  github:
-    command: "npx"
-    args: ["-y", "@modelcontextprotocol/server-github"]
-    env:
-      GITHUB_PERSONAL_ACCESS_TOKEN: "${GITHUB_TOKEN}"
-```
+Change settings with `hermes setup` or `hermes config set` instead of editing by hand; `hermes config` shows the current ones.
 
 ## MCP (Model Context Protocol) Support
 
-Hermes Agent has native MCP support. Manage MCP servers with:
+Add MCP servers with `hermes mcp add`. It connects, lists the tools and lets you pick which ones to allow:
 
 ```bash
-hermes mcp              # Interactive MCP server manager
-hermes mcp catalog      # Browse available MCP servers
+hermes mcp add filesystem --command npx --args -y @modelcontextprotocol/server-filesystem /home/you/projects
+hermes mcp add deepwiki --url https://mcp.deepwiki.com/mcp
 ```
 
-During a session, reload MCP tools with `/reload-mcp`.
-
-Tools are automatically prefixed with server names (e.g., `mcp_github_create_issue`) for clarity.
+Tools get the server's name in front (`mcp_filesystem_read_file`), so you can tell them apart.
 
 ## Pick the Right Model
 
-### Local models (on your GPU)
-
-| Model | Parameters | Good For |
-|---|---|---|
-| Nous Hermes 4 (36B/70B) | 36-70B | Best tool calling, built for Hermes |
-| Qwen 3.x (14B/32B) | 14-32B | Best all-around for mid-range GPUs |
-| DeepSeek R1 | Various | Step-by-step reasoning |
-
-### Cloud models (via API)
-
-| Model | Good For |
-|---|---|
-| Claude 3.5/3.7 Sonnet | Gold standard for agentic coding |
-| DeepSeek V3/R1 (OpenRouter) | Best cost-to-performance ratio |
-| Gemini 2.0/3 Flash | High-speed, cheap sub-agent tasks |
+See the [recommended models](lm-studio-setup.md#recommended-models-december-2026) in the LM Studio guide. Hermes also works with cloud models (Nous Portal, OpenRouter, OpenAI, Anthropic and others), but then your conversations leave your computer.
 
 Tips:
-- Start with 7B-14B models if your machine can handle them
+- Start with 9B-14B models if your machine can handle them
 - Use Q4/Q5 quantized versions for lower VRAM
-- Keep `temperature` low (0.1-0.3) for tool-heavy tasks
 - Set context length to 64k+ tokens for reliable tool calling
 
 ## Run Hermes Agent
@@ -121,7 +89,7 @@ That's it. Opens the interactive TUI.
 
 Or start the web UI:
 ```bash
-hermes --web
+hermes webapp
 ```
 
 ## Self-Improving Skills
@@ -139,7 +107,7 @@ Checks LLM connectivity, tool availability, and environment health.
 ### Quick test
 
 ```bash
-hermes prompt "Reply with exactly: HERMES_OK"
+hermes chat --oneshot -q "Reply with exactly: HERMES_OK"
 ```
 
 Expected output: `HERMES_OK`
@@ -157,7 +125,6 @@ Expected output: `HERMES_OK`
 
 **Slow responses:**
 - Switch to a smaller model
-- Lower `max_tokens`
 - Close other GPU/CPU heavy apps
 
 Done. Hermes is now running locally with LM Studio.

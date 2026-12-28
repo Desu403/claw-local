@@ -22,7 +22,7 @@ That's it. Your agent is now on WhatsApp.
 
 ```bash
 openclaw channels list                      # View active channels
-openclaw channels status --channel whatsapp  # Check connectivity
+openclaw channels status --probe            # Check connectivity
 openclaw channels remove --channel whatsapp  # Remove integration
 ```
 
@@ -47,7 +47,13 @@ In `~/.openclaw/openclaw.json`:
 
 ## Method 2: Custom Bot with Twilio
 
-If you want a traditional webhook-based setup using Twilio.
+For a traditional webhook-based setup using Twilio. If you want more control, you can write your own bot that talks to OpenClaw's OpenAI-compatible API. It is off by default; turn it on in `~/.openclaw/openclaw.json` and restart the gateway:
+
+```json
+{ "gateway": { "http": { "endpoints": { "chatCompletions": { "enabled": true } } } } }
+```
+
+**The gateway token gives full control over your agent.** Keep it out of your code repository, and only let your own account talk to the bot, as the examples below do.
 
 ### Setup Twilio
 
@@ -69,7 +75,8 @@ pip install twilio requests flask
 Create `whatsapp_bot.py`:
 
 ```python
-from flask import Flask, request
+from flask import Flask, abort, request
+from twilio.request_validator import RequestValidator
 from twilio.rest import Client
 import requests
 
@@ -80,28 +87,38 @@ TWILIO_ACCOUNT_SID = "your-account-sid"
 TWILIO_AUTH_TOKEN = "your-auth-token"
 TWILIO_WHATSAPP_NUMBER = "whatsapp:+1415XXXXXXX"
 
+PUBLIC_URL = "https://your-ngrok-address/whatsapp"  # exactly as set in Twilio
+ALLOWED_SENDERS = {"whatsapp:+1234567890"}  # your own number
+
 client = Client(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)
+validator = RequestValidator(TWILIO_AUTH_TOKEN)
 app = Flask(__name__)
 
 @app.route("/whatsapp", methods=['POST'])
 def whatsapp():
+    # Only Twilio can sign a request; without this anyone who finds the URL gets in.
+    if not validator.validate(PUBLIC_URL, request.form, request.headers.get('X-Twilio-Signature', '')):
+        abort(403)
     incoming_msg = request.values.get('Body', '').strip()
     sender = request.values.get('From')
+    if sender not in ALLOWED_SENDERS:
+        return "OK", 200
     
     print(f"Message from {sender}: {incoming_msg}")
     
     try:
         response = requests.post(
-            f"{OPENCLAW_URL}/api/chat",
+            f"{OPENCLAW_URL}/v1/chat/completions",
             json={
                 "messages": [{"role": "user", "content": incoming_msg}],
-                "model": "lmstudio/qwen-3.6-27b"
+                "model": "openclaw/default",
+                "user": sender
             },
             headers={
                 "Authorization": f"Bearer {OPENCLAW_TOKEN}",
                 "Content-Type": "application/json"
             },
-            timeout=30
+            timeout=120
         )
         
         if response.status_code == 200:
@@ -143,12 +160,12 @@ Your bot runs on port 5000 but WhatsApp needs to reach it from the internet. Use
 ngrok http 5000
 ```
 
-You get a URL like `https://abc123.ngrok.io`
+You get a public `https://` address. Put it in `PUBLIC_URL`, with `/whatsapp` at the end.
 
 ### Connect Twilio
 
 In Twilio console, WhatsApp sandbox settings:
-- Set webhook to: `https://abc123.ngrok.io/whatsapp`
+- Set webhook to: the same address as `PUBLIC_URL`
 
 Now messages go to your bot.
 

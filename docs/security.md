@@ -6,12 +6,19 @@ OpenClaw runs with high system privileges — shell execution, filesystem access
 
 | CVE | Severity | Description | Fixed In |
 |---|---|---|---|
-| CVE-2026-25253 | Critical | Remote code execution via malicious link | v2026.1.29 |
-| CVE-2026-32922 | Critical | Privilege escalation to admin RCE | v2026.3.x |
-| CVE-2026-33579 | Critical (9.4) | Missing validation in `/pair approve` | v2026.3.x |
-| CVE-2026-44112 | Critical (9.6) | TOCTOU filesystem write escape | v2026.5.x |
-| CVE-2026-44115 | High (8.8) | Environment variable disclosure (API keys) | v2026.5.x |
-| CVE-2026-44118 | High (7.8) | MCP loopback privilege escalation | v2026.5.x |
+| CVE-2026-25253 | High (8.8) | One-click remote code execution through a malicious link | 2026.1.29 |
+| CVE-2026-22172 | Critical (9.9) | Connections could give themselves admin rights | 2026.3.12 |
+| CVE-2026-32922 | Critical (9.9) | Privilege escalation through device tokens | 2026.3.11 |
+| CVE-2026-33579 | Critical | Missing validation in `/pair approve` | 2026.3.28 |
+| CVE-2026-41294 | Critical (9.6) | A `.env` file in the working folder could take over the config | 2026.3.28 |
+| CVE-2026-44109 | Critical (9.8) | Feishu webhooks were not validated properly | 2026.4.15 |
+| CVE-2026-44115 | High (8.8) | Shell commands could get past the exec allowlist | 2026.4.22 |
+| CVE-2026-44118 | High (7.8) | MCP loopback privilege escalation | 2026.4.22 |
+| CVE-2026-53836 | High (8.8) | PowerShell aliases could get past the exec allowlist | 2026.5.12 |
+| CVE-2026-100580 | High (8.8) | The cron tool accepted disguised commands | 2026.7.1 |
+| CVE-2026-100570 | High (7.8) | A workspace could run code during Gmail setup | 2026.8.1 |
+
+These are the most serious ones, not all of them. The full list is on [GitHub's advisory page](https://github.com/openclaw/openclaw/security/advisories). You need at least 2026.8.1 to have every fix above.
 
 **Always keep OpenClaw updated.** Run `openclaw update` regularly.
 
@@ -26,17 +33,20 @@ openclaw security audit --fix
 
 ### 2. Bind to localhost only
 
-In `~/.openclaw/openclaw.json`, make sure the gateway binds to `127.0.0.1`, not `0.0.0.0`.
+In `~/.openclaw/openclaw.json`, `gateway.bind` should be `"loopback"` (the default). In a container the default is all interfaces.
 
 For remote access, use Tailscale or SSH tunnels.
 
 ### 3. Use strong auth tokens
 
-Set a strong, unique password in `gateway.auth.token`. Don't use `pick-a-password`.
+Put a long random string in `gateway.auth.token` (`openssl rand -hex 32`). Whoever has it controls your agent.
 
 ### 4. Restrict commands (allowlist)
 
-In your `TOOLS.md` or agent config, use `security: "allowlist"` and define exactly which command binaries are allowed. Don't grant arbitrary shell access.
+Set the exec mode in `openclaw.json`. With `ask`, commands on your allowlist run and everything else waits for your approval; with `allowlist`, everything else is refused:
+```json
+{ "tools": { "exec": { "mode": "ask" } } }
+```
 
 ### 5. Scope filesystem access
 

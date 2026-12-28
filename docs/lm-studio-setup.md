@@ -2,7 +2,7 @@
 
 LM Studio is a desktop app that downloads and runs AI models on your computer. It serves them as an OpenAI-compatible API that other apps (like OpenClaw or Hermes Agent) can use.
 
-**Current version:** 0.4.20 (July 2026)
+**Current version:** 0.4.32 (December 2026)
 
 ## Install
 
@@ -33,11 +33,11 @@ This installs the `lms` CLI tool and `llmster` headless inference engine. No GUI
 ### macOS
 
 ```bash
-curl -L -o lm-studio.dmg "https://lmstudio.ai/download/macos"
+curl -L -o lm-studio.dmg "https://lmstudio.ai/download/latest/darwin/arm64"
 open lm-studio.dmg
 ```
 
-Drag to Applications. Supports both Apple Silicon (M1-M4) and Intel.
+Drag to Applications. This is the Apple Silicon version; check https://lmstudio.ai/download for others.
 
 ## First Time Setup
 
@@ -55,25 +55,28 @@ That's it. The API is up.
 ### CLI Server Start (headless)
 
 ```bash
-lms server start --port 1234 --cors
+lms load qwen/qwen3.8-27b --context-length 64000
+lms server start --port 1234
 ```
+
+Only add `--cors` when a web app in your browser has to reach the server.
 
 Or run as a background daemon:
 ```bash
 lms daemon up
 ```
 
-## Recommended Models (July 2026)
+## Recommended Models (December 2026)
 
-| Model | Parameters | Good For | Min VRAM |
+| Model | Size | Best For | VRAM Needed |
 |---|---|---|---|
-| Qwen 3.6 (27B Q4) | 27B | Best daily driver, coding, tool calling | 16 GB |
-| Gemma 4 (12B) | 12B | Great generalist, fits most GPUs | 8 GB |
-| Phi-4 Mini (3.8B) | 3.8B | Fast, low memory, still capable | 4 GB |
-| DeepSeek R1 (14B Q4) | 14B | Reasoning & chain-of-thought | 12 GB |
-| Llama 4 Scout | Various | Massive 10M token context window | 16+ GB |
+| Qwen 3.8 (27B) | 27B | Daily driver, coding, agentic work | 16-24 GB |
+| Qwen 3.5 (9B) | 9B | Tool use on smaller GPUs | 8 GB |
+| Gemma 4 (12B) | 12B | Great generalist, creative writing | 8-16 GB |
+| gpt-oss (20B) | 20B | Reasoning and tool calling | 16 GB |
+| Phi-4 Mini (3.8B) | 3.8B | Low memory, fast responses | 4 GB |
 
-Pick quantized (Q4/Q5 GGUF) versions for lower VRAM usage.
+VRAM figures are rough, for 4-bit versions with a modest context. Agents need a long context (64k tokens if it fits), which adds to it. `lms load <model> --context-length 64000 --estimate-only` tells you whether a model fits. Browse more at https://lmstudio.ai/models.
 
 ## Test It
 
@@ -81,7 +84,7 @@ Pick quantized (Q4/Q5 GGUF) versions for lower VRAM usage.
 curl http://127.0.0.1:1234/v1/models
 ```
 
-Should return JSON with your model.
+Should return JSON with your model. Use the exact `id` you see there in the other guides.
 
 Or use the CLI:
 ```bash
