@@ -1,19 +1,20 @@
 # Hermes Agent Setup
 
-Hermes Agent is an open-source, local-first AI agent runner by Nous Research. It can connect to any local LLM, execute code, automate tasks, and continuously improve itself by creating reusable skills.
+Hermes Agent is an open-source, local-first AI agent runner by Nous Research. It can connect to any local LLM, execute code, automate tasks, and save what it learns as reusable skills.
 
 **Current version:** v1.1 (December 2026)
 
 ## Hermes vs OpenClaw (Quick Difference)
 
 - **OpenClaw**: Background daemon, messaging app integrations, browser-based UI
-- **Hermes Agent**: Terminal and desktop app, self-improving skills, MCP support
+- **Hermes Agent**: Terminal, desktop and web app (messaging integrations too), self-improving skills, MCP support
 - Both can point to **LM Studio** or **Ollama** so your model stays local.
 
 ## Before Starting
 
 You need:
-- LM Studio or Ollama running with a model loaded
+- LM Studio or Ollama running with a tool-capable model loaded
+- A context length of at least 64,000 tokens (Hermes refuses smaller ones)
 - The server active (`http://127.0.0.1:1234` for LM Studio, `http://127.0.0.1:11434` for Ollama)
 
 ## Install Hermes Agent
@@ -47,15 +48,17 @@ Load the model with a long context first, 64k if it fits:
 lms load qwen/qwen3.8-27b --context-length 64000
 ```
 
-For Ollama, pick it in the same menu, or choose a custom endpoint with `http://localhost:11434/v1`.
+For Ollama, choose a custom endpoint with `http://localhost:11434/v1`, and start Ollama with a long context (`OLLAMA_CONTEXT_LENGTH=64000 ollama serve`).
+
+If Hermes runs inside WSL2 and LM Studio runs on Windows, `localhost` may not reach it; see the WSL2 networking notes in the [Hermes docs](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/integrations/providers.md#wsl2-networking-windows-users).
 
 Hermes can also download and run models itself, without LM Studio: `hermes model` → **Local models**.
 
 ### Config files
 
-Hermes stores config in:
-- Settings: `~/.hermes/config.yaml`
-- Secrets: `~/.hermes/.env`
+Hermes stores config in `~/.hermes/` (`%LOCALAPPDATA%\hermes\` on native Windows):
+- Settings: `config.yaml`
+- Secrets: `.env`
 
 Change settings with `hermes setup` or `hermes config set` instead of editing by hand; `hermes config` shows the current ones.
 
@@ -75,9 +78,9 @@ Tools get the server's name in front (`mcp_filesystem_read_file`), so you can te
 See the [recommended models](lm-studio-setup.md#recommended-models-december-2026) in the LM Studio guide. Hermes also works with cloud models (Nous Portal, OpenRouter, OpenAI, Anthropic and others), but then your conversations leave your computer.
 
 Tips:
-- Start with 9B-14B models if your machine can handle them
+- Start with 9B-14B models if your machine can handle them with the 64k context
 - Use Q4/Q5 quantized versions for lower VRAM
-- Set context length to 64k+ tokens for reliable tool calling
+- Keep the context length at 64k tokens or more
 
 ## Run Hermes Agent
 
@@ -87,14 +90,14 @@ hermes
 
 That's it. Opens the interactive TUI.
 
-Or start the web UI:
+Or open it in your browser:
 ```bash
 hermes webapp
 ```
 
 ## Self-Improving Skills
 
-Hermes automatically creates reusable skill files when it solves tasks. These are saved locally and loaded in future sessions, so it gets better over time without any cloud training.
+When Hermes works out a non-trivial workflow, it can save it as a skill file. Skills are stored locally and available in future sessions, so it gets better over time without any cloud training.
 
 ## Verify Setup
 
@@ -107,10 +110,10 @@ Checks LLM connectivity, tool availability, and environment health.
 ### Quick test
 
 ```bash
-hermes chat --oneshot -q "Reply with exactly: HERMES_OK"
+hermes -z "Reply with exactly: HERMES_OK"
 ```
 
-Expected output: `HERMES_OK`
+Expected output: `HERMES_OK` (small models may add a few extra words; any answer means the connection works)
 
 ## Troubleshooting
 

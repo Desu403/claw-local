@@ -2,7 +2,7 @@
 
 Your private AI agent that remembers conversations without leaking data.
 
-Run AI models locally with LM Studio and give them real capabilities with OpenClaw or Hermes Agent. Your AI can control your mouse, execute commands, access files, and automate tasks — all without sending a single byte to the cloud.
+Run AI models locally with LM Studio and give them real capabilities with OpenClaw or Hermes Agent. Your AI can execute commands, access files, control the desktop (with extra setup and a vision model) and automate tasks, with the model running on your own machine instead of a cloud provider.
 
 ## What You're Setting Up
 
@@ -14,7 +14,7 @@ Run AI models locally with LM Studio and give them real capabilities with OpenCl
 
 You must've heard about OpenClaw, instead of using it with a company owned LLM on cloud, consider a more privacy focused option.
 
-🔒 **Complete privacy** — Everything runs on your machine
+🔒 **Privacy** — The model and your agent's data stay on your machine (chat apps like Discord, Telegram and WhatsApp still carry the messages you send through them)
 
 🧠 **Persistent memory** — Your AI remembers past conversations
 
@@ -43,36 +43,47 @@ This installs the `lms` CLI and the `llmster` headless inference engine. For the
 curl -L -o lm-studio.dmg "https://lmstudio.ai/download/latest/darwin/arm64"
 open lm-studio.dmg
 ```
-For other versions, see https://lmstudio.ai/download.
+LM Studio needs an Apple Silicon Mac with macOS 14 or newer; Intel Macs are not supported.
 
-Start the server:
+Download a model, load it with a long context, and start the server:
 ```bash
+lms get qwen/qwen3.5-9b
+lms load qwen/qwen3.5-9b --context-length 64000
 lms server start --port 1234
 ```
-Or use the GUI: go to Developer/Server tab → Start Server.
+Or use the GUI: download a model in the Discover tab, then go to the Developer tab and start the server.
 
-Load a model too: OpenClaw needs one that supports tool use, with at least 16K context.
+Pick a model that fits your machine (see the table below). OpenClaw needs one that supports tool use, with at least 16K context.
 
 LM Studio serves models on `localhost:1234`.
 
 ### 2. Get OpenClaw
 
+**Linux / macOS / WSL2:**
 ```bash
 curl -fsSL https://openclaw.ai/install.sh | bash
-openclaw onboard
 ```
 
-The `onboard` command walks you through setup interactively — pick LM Studio as your provider, accept `localhost:1234` as the server, and select your loaded model.
+**Windows (PowerShell):**
+```powershell
+iwr -useb https://openclaw.ai/install.ps1 | iex
+```
+
+The installer starts onboarding (run `openclaw onboard` if it doesn't). Pick LM Studio as your provider, accept `localhost:1234` as the server, and select your loaded model.
 
 ### 3. Start Everything
 
-Make sure LM Studio's Server is running, then:
+Make sure LM Studio's Server is running. If you let onboarding keep OpenClaw running in the background, the gateway is already up (check with `openclaw gateway status`). Otherwise start it and leave the terminal open:
 
 ```bash
 openclaw gateway --port 18789
 ```
 
-Open `http://localhost:18789`. Done.
+Then, in another terminal, open the web UI:
+
+```bash
+openclaw dashboard
+```
 
 ### 4. Harden Your Setup
 
@@ -81,17 +92,18 @@ openclaw security audit
 openclaw security audit --fix
 ```
 
-This checks for known vulnerabilities and applies recommended fixes.
+This checks your setup for risky settings and applies the safe fixes (it does not change tokens, tools or network exposure).
 
 ## Recommended Local Models (December 2026)
 
 | Model | Size | Best For | VRAM Needed |
 |---|---|---|---|
-| Qwen 3.8 (27B) | 27B | Daily driver, coding, agentic work | 16-24 GB |
-| Qwen 3.5 (9B) | 9B | Tool use on smaller GPUs | 8 GB |
+| Qwen4 (35B MoE) | 35B | Newest Qwen, coding and agentic work | 24 GB+ |
+| Qwen 3.8 (27B) | 27B | Daily driver, coding, agentic work | 24 GB |
+| Qwen 3.5 (9B) | 9B | Tool use on smaller GPUs | 8-12 GB |
 | Gemma 4 (12B) | 12B | Great generalist, creative writing | 8-16 GB |
 | gpt-oss (20B) | 20B | Reasoning and tool calling | 16 GB |
-| Phi-4 Mini (3.8B) | 3.8B | Low memory, fast responses | 4 GB |
+| Phi-4 Mini (3.8B) | 3.8B | Quick chat on low memory (not for agent tools) | 4 GB |
 
 VRAM figures are rough, for 4-bit versions with a modest context. Agents need a long context (64k tokens if it fits), which adds to it. `lms load <model> --context-length 64000 --estimate-only` tells you whether a model fits. Browse more at https://lmstudio.ai/models.
 
@@ -122,11 +134,15 @@ All of these can use the same local LM Studio or Ollama backend.
 OpenClaw runs with high system privileges (shell, filesystem, credentials). Many critical vulnerabilities were disclosed in 2026. Always:
 
 1. Run `openclaw security audit --fix` after installation
-2. Bind the gateway to `127.0.0.1` only
+2. Keep the gateway on loopback (`gateway.bind: "loopback"`; Docker is different, see the Security Guide)
 3. Use strong auth tokens
 4. Run in a container or VM if possible
 5. Keep OpenClaw updated
 
 See [Security Guide](docs/security.md) for full details.
+
+## License
+
+[MIT](LICENSE)
 
 Done. Enjoy your private AI. 🔒

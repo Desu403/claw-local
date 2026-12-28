@@ -14,13 +14,15 @@ OpenClaw runs with high system privileges — shell execution, filesystem access
 | CVE-2026-44109 | Critical (9.8) | Feishu webhooks were not validated properly | 2026.4.15 |
 | CVE-2026-44115 | High (8.8) | Shell commands could get past the exec allowlist | 2026.4.22 |
 | CVE-2026-44118 | High (7.8) | MCP loopback privilege escalation | 2026.4.22 |
-| CVE-2026-53836 | High (8.8) | PowerShell aliases could get past the exec allowlist | 2026.5.12 |
+| CVE-2026-53836 | High (8.8) | Shortened PowerShell encoded-command flags could get past the exec allowlist | 2026.5.12 |
 | CVE-2026-100580 | High (8.8) | The cron tool accepted disguised commands | 2026.7.1 |
 | CVE-2026-100570 | High (7.8) | A workspace could run code during Gmail setup | 2026.8.1 |
 
 These are the most serious ones, not all of them. The full list is on [GitHub's advisory page](https://github.com/openclaw/openclaw/security/advisories). You need at least 2026.8.1 to have every fix above.
 
 **Always keep OpenClaw updated.** Run `openclaw update` regularly.
+
+Keep Node.js updated too: use 24.24.0+ or 26.15.1+. Node 26 releases before 26.15.1 are affected by CVE-2026-143945, a critical memory corruption bug in `JSON.parse`.
 
 ## Hardening Checklist
 
@@ -33,7 +35,9 @@ openclaw security audit --fix
 
 ### 2. Bind to localhost only
 
-In `~/.openclaw/openclaw.json`, `gateway.bind` should be `"loopback"` (the default). In a container the default is all interfaces.
+In `~/.openclaw/openclaw.json`, `gateway.bind` should be `"loopback"` (the default).
+
+Docker is different: the gateway has to listen on all interfaces inside the container, or the published port stops working. Limit it on the host side instead, with `OPENCLAW_GATEWAY_PORT=127.0.0.1:18789` in the repo's `.env`, then recreate the container (`docker compose up -d openclaw-gateway`).
 
 For remote access, use Tailscale or SSH tunnels.
 
@@ -43,18 +47,22 @@ Put a long random string in `gateway.auth.token` (`openssl rand -hex 32`). Whoev
 
 ### 4. Restrict commands (allowlist)
 
-Set the exec mode in `openclaw.json`. With `ask`, commands on your allowlist run and everything else waits for your approval; with `allowlist`, everything else is refused:
+By default, commands run without asking. Set the exec mode in `openclaw.json`. With `ask`, commands on your allowlist run and everything else waits for your approval; with `allowlist`, everything else is refused:
 ```json
 { "tools": { "exec": { "mode": "ask" } } }
 ```
 
 ### 5. Scope filesystem access
 
-Restrict file access to specific directories in your agent config. Don't give the agent access to `~/.ssh`, `~/.gnupg`, or similar.
+Limit the file tools to the agent's workspace:
+```json
+{ "tools": { "fs": { "workspaceOnly": true } } }
+```
+This does not limit shell commands, so keep exec on `ask` or use a sandbox. Don't give the agent access to `~/.ssh`, `~/.gnupg`, or similar.
 
 ### 6. Run in a container
 
-The safest setup is running OpenClaw inside Docker or a VM:
+The safest setup is running OpenClaw inside Docker or a VM (see the Docker notes in the [OpenClaw guide](openclaw-setup.md#install)):
 ```bash
 git clone https://github.com/openclaw/openclaw
 cd openclaw

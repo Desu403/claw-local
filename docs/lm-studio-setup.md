@@ -37,7 +37,7 @@ curl -L -o lm-studio.dmg "https://lmstudio.ai/download/latest/darwin/arm64"
 open lm-studio.dmg
 ```
 
-Drag to Applications. This is the Apple Silicon version; check https://lmstudio.ai/download for others.
+Drag to Applications. LM Studio needs an Apple Silicon Mac with macOS 14 or newer; Intel Macs are not supported.
 
 ## First Time Setup
 
@@ -48,33 +48,31 @@ Drag to Applications. This is the Apple Silicon version; check https://lmstudio.
 5. Go to "Developer" / Server tab
 6. Pick the model from dropdown
 7. Click "Start Server"
-8. Wait for "Running on port 1234"
+8. Wait until the server shows as running on port 1234
 
 That's it. The API is up.
 
 ### CLI Server Start (headless)
 
 ```bash
+lms daemon up                    # starts the background service (llmster)
+lms get qwen/qwen3.8-27b         # download the model
 lms load qwen/qwen3.8-27b --context-length 64000
 lms server start --port 1234
 ```
 
 Only add `--cors` when a web app in your browser has to reach the server.
 
-Or run as a background daemon:
-```bash
-lms daemon up
-```
-
 ## Recommended Models (December 2026)
 
 | Model | Size | Best For | VRAM Needed |
 |---|---|---|---|
-| Qwen 3.8 (27B) | 27B | Daily driver, coding, agentic work | 16-24 GB |
-| Qwen 3.5 (9B) | 9B | Tool use on smaller GPUs | 8 GB |
+| Qwen4 (35B MoE) | 35B | Newest Qwen, coding and agentic work | 24 GB+ |
+| Qwen 3.8 (27B) | 27B | Daily driver, coding, agentic work | 24 GB |
+| Qwen 3.5 (9B) | 9B | Tool use on smaller GPUs | 8-12 GB |
 | Gemma 4 (12B) | 12B | Great generalist, creative writing | 8-16 GB |
 | gpt-oss (20B) | 20B | Reasoning and tool calling | 16 GB |
-| Phi-4 Mini (3.8B) | 3.8B | Low memory, fast responses | 4 GB |
+| Phi-4 Mini (3.8B) | 3.8B | Quick chat on low memory (not for agent tools) | 4 GB |
 
 VRAM figures are rough, for 4-bit versions with a modest context. Agents need a long context (64k tokens if it fits), which adds to it. `lms load <model> --context-length 64000 --estimate-only` tells you whether a model fits. Browse more at https://lmstudio.ai/models.
 
@@ -98,13 +96,13 @@ LM Studio is compatible with:
 - `POST /v1/completions` — Text completion
 - `POST /v1/embeddings` — Vector embeddings
 - `POST /v1/messages` — Anthropic format
-- `GET /v1/models` — List loaded models
+- `GET /v1/models` — List models (with just-in-time loading on, all downloaded ones)
 
 Also supports structured JSON output (`response_format`), native tool/function calling, and reasoning model parsing (`<think>` blocks).
 
 ## LM Studio Bionic
 
-LM Studio Bionic is a separate agentic workspace app (launched mid-2026). It can inspect codebases, do multi-step debugging, manage documents, and includes offline voice input. It connects to your local LM Studio server via LM Link.
+[LM Studio Bionic](https://bionic.com) is a separate agent app from the same team, for coding, research and document work, with voice input that is transcribed locally. It can use models on your computer, on another of your devices through LM Link, or in LM Studio's cloud.
 
 Bionic is optional — you don't need it for OpenClaw or Hermes Agent.
 

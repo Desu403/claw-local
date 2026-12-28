@@ -18,14 +18,14 @@ Then in your terminal:
 openclaw channels add --channel telegram
 ```
 
-Paste your bot token when prompted. Done.
+Paste your bot token when prompted. Setup then offers to connect your own Telegram account (scan the QR code or open the link and tap **Start**), which limits the bot to you. If you skip that, DMs use pairing: message your bot, then run `openclaw pairing approve telegram <CODE>` with the code it replies with.
 
 ### Manage
 
 ```bash
-openclaw channels list                      # View active channels
+openclaw channels list                      # View configured channels
 openclaw channels status --probe            # Check connectivity
-openclaw channels remove --channel telegram  # Remove integration
+openclaw channels remove --channel telegram  # Turn it off (add --delete to erase its settings)
 ```
 
 ### Config (manual)
@@ -44,19 +44,25 @@ In `~/.openclaw/openclaw.json`:
 }
 ```
 
+`allowFrom` takes your numeric user ID, not your username. To find it, message your bot while it is still in pairing mode: the reply includes it.
+
 **Always set `dmPolicy` to `allowlist`** to prevent random people from using your agent.
 
 ---
 
 ## Method 2: Custom Bot Script
 
-If you want more control, you can write your own bot that talks to OpenClaw's OpenAI-compatible API. It is off by default; turn it on in `~/.openclaw/openclaw.json` and restart the gateway:
+If you want more control, you can write your own bot that talks to OpenClaw's OpenAI-compatible API. It is off by default. Turn it on, then restart the gateway (`openclaw gateway restart`, or stop and rerun it if you started it in a terminal):
 
-```json
-{ "gateway": { "http": { "endpoints": { "chatCompletions": { "enabled": true } } } } }
+```bash
+openclaw config set gateway.http.endpoints.chatCompletions.enabled true
 ```
 
+Get your gateway token with `openclaw gateway auth-token --show`.
+
 **The gateway token gives full control over your agent.** Keep it out of your code repository, and only let your own account talk to the bot, as the examples below do.
+
+Create the bot with BotFather as above. Use a token that you have **not** added to OpenClaw, or remove that channel first: Telegram lets only one program poll a bot.
 
 ### Python Version
 
@@ -67,6 +73,7 @@ pip install python-telegram-bot requests
 Create `telegram_bot.py`:
 
 ```python
+import asyncio
 import logging
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
@@ -84,32 +91,39 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("Local AI agent ready. Give me tasks.")
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user_message = update.message.text
-    await update.message.chat.send_action("typing")
+    message = update.effective_message  # also set for edited messages
+    user_message = message.text
+    await message.chat.send_action("typing")
     
     try:
-        response = requests.post(
+        # requests blocks, so run it in a thread to keep the bot responsive
+        response = await asyncio.to_thread(
+            requests.post,
             f"{OPENCLAW_URL}/v1/chat/completions",
             json={
                 "messages": [{"role": "user", "content": user_message}],
                 "model": "openclaw/default",
-                "user": f"telegram-{update.message.chat_id}"
+                "user": f"telegram-{message.chat_id}"
             },
             headers={
                 "Authorization": f"Bearer {OPENCLAW_TOKEN}",
                 "Content-Type": "application/json"
-            }
+            },
+            timeout=600
         )
         
         if response.status_code == 200:
             result = response.json()
             ai_response = result.get("choices", [{}])[0].get("message", {}).get("content", "")
-            await update.message.reply_text(ai_response)
+            ai_response = ai_response or "(empty reply)"
+            # Telegram rejects messages over 4096 characters
+            for i in range(0, len(ai_response), 4096):
+                await message.reply_text(ai_response[i:i+4096])
         else:
-            await update.message.reply_text("Error")
+            await message.reply_text(f"Error: {response.status_code}")
     except Exception as e:
         logger.error(f"Error: {e}")
-        await update.message.reply_text("Something broke")
+        await message.reply_text("Something broke")
 
 def main() -> None:
     application = Application.builder().token(TELEGRAM_TOKEN).build()
@@ -144,7 +158,8 @@ const OPENCLAW_TOKEN = "your-token-from-openclaw-config";
 const TELEGRAM_TOKEN = "your-telegram-token";
 const ALLOWED_USERS = [123456789]; // your own Telegram user ID
 
-const bot = new Telegraf(TELEGRAM_TOKEN);
+// Telegraf gives up on a handler after 90 s by default and stops polling; local models can be slower
+const bot = new Telegraf(TELEGRAM_TOKEN, { handlerTimeout: Infinity });
 
 bot.use((ctx, next) => {
     if (ALLOWED_USERS.includes(ctx.from?.id)) return next();
@@ -171,15 +186,19 @@ bot.on('text', async (ctx) => {
                 headers: {
                     'Authorization': `Bearer ${OPENCLAW_TOKEN}`,
                     'Content-Type': 'application/json'
-                }
+                },
+                timeout: 600000
             }
         );
         
-        const aiResponse = response.data.choices[0].message.content;
-        ctx.reply(aiResponse);
+        const aiResponse = response.data.choices[0].message.content || "(empty reply)";
+        // Telegram rejects messages over 4096 characters
+        for (const chunk of aiResponse.match(/[\s\S]{1,4096}/g)) {
+            await ctx.reply(chunk);
+        }
     } catch (error) {
         console.error(error);
-        ctx.reply("Something broke");
+        await ctx.reply("Something broke").catch(console.error);
     }
 });
 
@@ -195,7 +214,7 @@ node telegram_bot.js
 ## Troubleshooting
 
 **Connection refused:**
-- Start OpenClaw: `openclaw gateway --port 18789`
+- Check OpenClaw is running: `openclaw gateway status`. If not: `openclaw gateway --port 18789`
 
 **Slow to respond:**
-- AI is processing. Normal. Could be 10-30 seconds depending on hardware and model size.
+- AI is processing. That's normal: it can take from seconds to minutes depending on hardware, model size and the task.
